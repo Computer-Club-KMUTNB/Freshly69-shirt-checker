@@ -52,6 +52,10 @@ export function describeLog(action: string, detail: Record<string, unknown> | nu
       return RESULT_LABEL[String(d.result)] ?? String(d.result ?? "");
     case "confirm":
       return d.size ? `แจกไซส์ ${d.size}` : "แจกแล้ว";
+    case "cancel":
+      return `กดยกเลิก/✕ ไม่ได้แจก (ผล: ${RESULT_LABEL[String(d.result)] ?? "-"})`;
+    case "confirm_fail":
+      return String(d.error ?? "ยืนยันไม่สำเร็จ");
     case "void":
       return d.size ? `ยกเลิกการแจกไซส์ ${d.size}` : "ยกเลิกการแจก";
     case "unlock":

@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { FACULTY_KEYS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { requireSession, route } from "@/lib/session";
+import { studentNames, whoLabel } from "@/lib/lognames";
 
 const PAGE = 100;
-const LOG_ACTIONS = ["scan", "search", "confirm", "void"];
+const LOG_ACTIONS = ["scan", "search", "confirm", "void", "cancel", "confirm_fail"];
 const COLS = "id, at, action, role, device_name, student_id, faculty, detail"; // no device id / IP / browser
 
 const iso = (v: string | null) => {
@@ -32,5 +33,7 @@ export const GET = route(async (req: Request) => {
   if (to) q = q.lte("at", to);
   const { data, error } = await q;
   if (error) throw error;
-  return NextResponse.json({ logs: data, more: data.length === PAGE });
+  const names = await studentNames(data.map((l) => l.student_id));
+  const logs = data.map((l) => ({ ...l, student_name: l.student_id ? names.get(l.student_id) ?? null : null, who: whoLabel(l.device_name, l.role) }));
+  return NextResponse.json({ logs, more: data.length === PAGE });
 });

@@ -26,3 +26,12 @@ describe("describeLog (Log tab ผล column)", () => {
     expect(describeLog("something", null)).toBe("");
   });
 });
+
+describe("describeLog: cancels and failed confirms", () => {
+  it("cancel says it was closed without a handout", () => {
+    expect(describeLog("cancel", { result: "ok" })).toBe("กดยกเลิก/✕ ไม่ได้แจก (ผล: พบข้อมูล แจกได้)");
+  });
+  it("confirm_fail shows the reason", () => {
+    expect(describeLog("confirm_fail", { error: "คนนี้รับเสื้อไปแล้ว" })).toBe("คนนี้รับเสื้อไปแล้ว");
+  });
+});

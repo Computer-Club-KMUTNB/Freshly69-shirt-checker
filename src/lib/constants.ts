@@ -30,6 +30,8 @@ export const ACTION_LABEL: Record<string, string> = {
   search: "ค้นหา",
   confirm: "ยืนยันแจก",
   void: "ยกเลิก/แก้ไข",
+  cancel: "ปิดผลโดยไม่แจก",
+  confirm_fail: "ยืนยันไม่สำเร็จ",
   view_pending: "เปิดรายชื่อยังไม่รับ",
   settings: "แก้การตั้งค่า",
   reveal_pin: "ดูรหัส",

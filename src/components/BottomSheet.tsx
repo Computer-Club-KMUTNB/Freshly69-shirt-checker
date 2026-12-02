@@ -40,10 +40,13 @@ export default function BottomSheet({
   backdropClose = true,
   className = "",
   z = "z-50",
+  swipeToClose = true,
 }: {
   children: React.ReactNode;
   onClose?: () => void;
   backdropClose?: boolean;
+  /** false = only the buttons / ✕ close it (no drag handle) */
+  swipeToClose?: boolean;
   className?: string;
   z?: string;
 }) {
@@ -53,7 +56,7 @@ export default function BottomSheet({
   const [dy, setDy] = useState(0);
 
   function onPointerDown(e: React.PointerEvent) {
-    if (!onClose) return;
+    if (!onClose || !swipeToClose) return;
     const t = e.target as HTMLElement;
     // never hijack taps on controls, and only drag the body when it is scrolled to the top
     if (t.closest("input, textarea, select, button, a, [data-no-drag]")) return;
@@ -101,9 +104,13 @@ export default function BottomSheet({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        <div data-sheet-handle className="-mx-4 -mt-4 flex shrink-0 cursor-grab justify-center pb-1 pt-2.5 active:cursor-grabbing" aria-hidden>
-          <div className="h-1.5 w-10 rounded-full bg-line" />
-        </div>
+        {swipeToClose ? (
+          <div data-sheet-handle className="-mx-4 -mt-4 flex shrink-0 cursor-grab justify-center pb-1 pt-2.5 active:cursor-grabbing" aria-hidden>
+            <div className="h-1.5 w-10 rounded-full bg-line" />
+          </div>
+        ) : (
+          <div className="h-1 shrink-0" aria-hidden />
+        )}
         {onClose && (
           <button
             type="button"

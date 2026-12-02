@@ -257,8 +257,16 @@ export default function ResultSheet({ apiBase = "/api", lookup, faculty, onReloo
 
   const showConfirm = ["ok", "dup_same", "dup_size", "dup_person"].includes(r.result);
 
+  /** Closing a result that could have been handed out → record "cancel" so the Log explains it. */
+  function cancel() {
+    if (showConfirm && apiBase === "/api") {
+      api("/api/cancel", { body: { studentId: r.studentId, faculty, result: r.result } }).catch(() => {});
+    }
+    onDone();
+  }
+
   return (
-    <Sheet onClose={busy ? undefined : onDone}>
+    <Sheet onClose={busy ? undefined : cancel}>
       <div className="flex items-center justify-between pr-11 text-sm">
         <span className="font-semibold text-muted">ผลการตรวจ</span>
         <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700">คณะ {faculty}</span>
@@ -266,7 +274,7 @@ export default function ResultSheet({ apiBase = "/api", lookup, faculty, onReloo
       {body}
       {error && <Status tone="red" icon={<AlertTriangle size={18} />} title={error} />}
       <div className={`grid gap-3 ${showConfirm ? "grid-cols-[1fr_2fr]" : "grid-cols-1"}`}>
-        <button className="btn btn-ghost py-3" onClick={onDone} disabled={busy}>
+        <button className="btn btn-ghost py-3" onClick={cancel} disabled={busy}>
           {showConfirm ? "ยกเลิก" : <>สแกนคนต่อไป <ArrowRight size={18} /></>}
         </button>
         {showConfirm && (
@@ -280,9 +288,10 @@ export default function ResultSheet({ apiBase = "/api", lookup, faculty, onReloo
 }
 
 function Sheet({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
-  // swipe down = same as ยกเลิก / เสร็จสิ้น; a stray tap on the backdrop must not close it
+  // Owner (2 Dec): no swipe-to-close here — an accidental swipe cancelled a handout. Only the
+  // buttons / ✕ close it, and a stray tap on the backdrop must not close it either.
   return (
-    <BottomSheet onClose={onClose} backdropClose={false}>
+    <BottomSheet onClose={onClose} backdropClose={false} swipeToClose={false}>
       {children}
     </BottomSheet>
   );

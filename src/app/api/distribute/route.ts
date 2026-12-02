@@ -17,7 +17,10 @@ export const POST = route(async (req: Request) => {
 
   const result = await lookup(String(body.studentId ?? ""), faculty);
   const v = validateConfirm(result, { rowId: body.rowId != null ? Number(body.rowId) : undefined, size: body.size });
-  if (!v.ok) return NextResponse.json({ error: v.error, lookup: result }, { status: 409 });
+  if (!v.ok) {
+    await writeLog(s, "confirm_fail", { studentId: result.studentId, faculty, detail: { error: v.error, result: result.result } });
+    return NextResponse.json({ error: v.error, lookup: result }, { status: 409 });
+  }
 
   const { data, error } = await db()
     .from("distributions")
@@ -34,6 +37,7 @@ export const POST = route(async (req: Request) => {
   if (error) {
     // 23505 = unique violation → another phone confirmed this student a moment ago
     if (error.code === "23505") {
+      await writeLog(s, "confirm_fail", { studentId: result.studentId, faculty, detail: { error: "เพิ่งถูกยืนยันจากอีกเครื่อง" } });
       return NextResponse.json({ error: "คนนี้เพิ่งถูกยืนยันจากอีกเครื่อง", lookup: await lookup(result.studentId, faculty) }, { status: 409 });
     }
     throw error;
