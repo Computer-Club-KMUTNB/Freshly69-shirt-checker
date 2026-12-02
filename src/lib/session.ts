@@ -87,7 +87,7 @@ export async function validSession(): Promise<Session | null> {
 /** Use at the top of every API route. Admin passes every check. Staff is blocked outside opening hours. */
 export async function requireSession(role: Role = "staff", opts: { ignoreSchedule?: boolean } = {}): Promise<Session> {
   const s = await validSession();
-  if (!s) throw new HttpError(401, "กรุณาปลดล็อกแอปก่อน (รหัสอาจถูกปิดหรือลบ)");
+  if (!s) throw new HttpError(401, "กรุณาปลดล็อกแอปก่อน (รหัสอาจถูกปิด ลบ หรือหมดเวลาใช้)");
   if (role === "admin" && s.role !== "admin") throw new HttpError(403, "เฉพาะแอดมินเท่านั้น");
   if (s.role === "staff" && !opts.ignoreSchedule) {
     const settings = await getSettings();

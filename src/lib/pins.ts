@@ -2,6 +2,7 @@
 // PIN it was opened with is still on. Pure (only node:crypto) → unit-tested in pins.test.ts.
 import { randomUUID } from "node:crypto";
 import { constantTimeEqual, dailyPin, decryptPin, encryptPin, hashPin, isSixDigits, verifyPin } from "./pin";
+import { isOpen, type Schedule } from "./time";
 
 export type Role = "admin" | "staff";
 
@@ -14,6 +15,8 @@ export interface PinEntry {
   enc?: string;
   createdAt: string;
   enabled?: boolean; // undefined = on
+  /** Staff only: the PIN works only on these days / hours (undefined or enabled:false = any time). */
+  schedule?: Schedule;
 }
 
 /**
@@ -30,6 +33,8 @@ export interface PinSettings {
   envPins?: { admin?: EnvPinState; staff?: EnvPinState };
   /** Custom names for the two Vercel env PINs (default: ENV_LABEL). */
   envLabels?: { admin?: string; staff?: string };
+  /** Open/close schedule for the Vercel env PINs (staff only). */
+  envSchedules?: { admin?: Schedule; staff?: Schedule };
 }
 
 export interface PinEnv {
@@ -37,6 +42,8 @@ export interface PinEnv {
   staffPin?: string;
   secret: string;
   today: string; // YYYY-MM-DD (Bangkok)
+  /** For PIN schedules; default = now. */
+  now?: Date;
 }
 
 export interface PinMatch {
@@ -77,8 +84,25 @@ export function matchPin(pin: string, s: PinSettings, env: PinEnv): PinMatch | n
   return null;
 }
 
+/** The open/close schedule set on one PIN (undefined = no limit). */
+export function pinSchedule(role: Role, pinId: string, s: PinSettings): Schedule | undefined {
+  if (pinId === ENV_ID[role]) return s.envSchedules?.[role];
+  return list(s, role).find((p) => p.id === pinId)?.schedule;
+}
+
+/** Is this PIN inside its own open hours right now? Only staff PINs are limited (admins never get locked out). */
+export function pinOpenNow(role: Role, pinId: string, s: PinSettings, now = new Date()): boolean {
+  if (role !== "staff") return true;
+  const sc = pinSchedule(role, pinId, s);
+  return !sc || isOpen(sc, now);
+}
+
 /** Is the PIN a session was opened with still allowed? (false → the user is logged out) */
 export function pinStillValid(role: Role, pinId: string | undefined, s: PinSettings, env: PinEnv): boolean {
+  return pinOnNow(role, pinId, s, env) && pinOpenNow(role, pinId!, s, env.now);
+}
+
+function pinOnNow(role: Role, pinId: string | undefined, s: PinSettings, env: PinEnv): boolean {
   if (!pinId) return false; // sessions from before per-PIN tracking
   if (pinId.startsWith("daily:")) return role === "staff" && s.staffPinDaily && pinId === `daily:${env.today}`;
   if (pinId === ENV_ID.admin) return role === "admin" && envUsable(s, env, "admin");
@@ -114,6 +138,8 @@ export interface PublicPin {
   env: boolean;
   /** false for old PINs saved only as a hash */
   revealable: boolean;
+  /** open/close schedule (staff), null = any time */
+  schedule: Schedule | null;
 }
 
 /** What the settings page shows. Never includes hashes. The env PIN (when set in Vercel) always appears first. */
@@ -121,9 +147,9 @@ export function publicPins(role: Role, s: PinSettings, env: PinEnv): PublicPin[]
   const out: PublicPin[] = [];
   const v = envValue(env, role);
   if (v && isSixDigits(v)) {
-    out.push({ id: ENV_ID[role], label: envLabel(s, role), createdAt: null, enabled: envState(s, role) === "on", env: true, revealable: true });
+    out.push({ id: ENV_ID[role], label: envLabel(s, role), createdAt: null, enabled: envState(s, role) === "on", env: true, revealable: true, schedule: s.envSchedules?.[role] ?? null });
   }
-  for (const p of list(s, role)) out.push({ id: p.id, label: p.label, createdAt: p.createdAt, enabled: on(p), env: false, revealable: !!p.enc });
+  for (const p of list(s, role)) out.push({ id: p.id, label: p.label, createdAt: p.createdAt, enabled: on(p), env: false, revealable: !!p.enc, schedule: p.schedule ?? null });
   return out;
 }
 
@@ -148,6 +174,16 @@ export function renamePin(role: Role, id: string, label: string, s: PinSettings)
   if (!l.some((p) => p.id === id)) throw new Error("ไม่พบรหัสนี้");
   const updated = l.map((p) => (p.id === id ? { ...p, label: name } : p));
   return role === "admin" ? { adminPins: updated } : { staffPins: updated };
+}
+
+/** Set / clear one staff PIN's open hours. Returns the settings fields to save. Throws a Thai message. */
+export function setPinSchedule(role: Role, id: string, schedule: Schedule | null, s: PinSettings): Partial<PinSettings> {
+  if (role !== "staff") throw new Error("ตั้งเวลาได้เฉพาะรหัสสตาฟ");
+  const sc = schedule?.enabled ? schedule : undefined;
+  if (id === ENV_ID[role]) return { envSchedules: { ...s.envSchedules, [role]: sc } };
+  const l = list(s, role);
+  if (!l.some((p) => p.id === id)) throw new Error("ไม่พบรหัสนี้");
+  return { staffPins: l.map((p) => (p.id === id ? { ...p, schedule: sc } : p)) };
 }
 
 /** Current name of the PIN a session was opened with (so a rename shows up without logging in again). */

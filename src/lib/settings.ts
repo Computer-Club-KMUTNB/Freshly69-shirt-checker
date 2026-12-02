@@ -12,6 +12,8 @@ export interface Settings {
   envPins: { admin?: EnvPinState; staff?: EnvPinState };
   /** Custom names for the Vercel env PINs. */
   envLabels?: { admin?: string; staff?: string };
+  /** Open hours for the Vercel env PINs (per-list-PIN hours live on each PinEntry). */
+  envSchedules?: { admin?: Schedule; staff?: Schedule };
   staffPinDaily: boolean; // true → one staff PIN that changes every day (derived, shown to admin)
   schedule: Schedule;
 }

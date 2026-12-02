@@ -6,11 +6,11 @@ import { ACTION_LABEL, RESET_WORD } from "@/lib/constants";
 import { api } from "@/lib/client";
 import { useCached } from "@/lib/useCached";
 import { describeLog } from "@/lib/logtext";
-import { AlertTriangle, Check, Copy, Dices, Eye, EyeOff, Loader2, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Copy, Dices, Eye, EyeOff, Loader2, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import DateMultiPicker from "@/components/DateMultiPicker";
 import FacultyPicker from "@/components/FacultyPicker";
 import BottomSheet from "@/components/BottomSheet";
-import { fmtDateTime } from "@/lib/time";
+import { fmtDateTime, isOpen, scheduleText, type Schedule } from "@/lib/time";
 
 // ยังไม่รับ / แจกล่าสุด / ปัญหา moved to the "รายชื่อ" page (staff + admin)
 const TABS = [
@@ -229,6 +229,42 @@ interface PinInfo {
   enabled: boolean;
   env: boolean; // ADMIN_PIN / STAFF_PIN from Vercel
   revealable: boolean; // false = old PIN saved only as a hash
+  schedule: Schedule | null; // staff: open hours of this PIN (null = any time)
+}
+
+/** Bottom sheet to set the days / hours one staff PIN works. */
+function PinScheduleSheet({ pin, fallback, onSave, onClose }: { pin: PinInfo; fallback: Schedule; onSave: (body: Record<string, unknown>) => Promise<boolean>; onClose: () => void }) {
+  const init = pin.schedule ?? { ...fallback, enabled: true };
+  const [days, setDays] = useState<string[]>(init.days);
+  const [start, setStart] = useState(init.start);
+  const [end, setEnd] = useState(init.end);
+  const [busy, setBusy] = useState(false);
+  async function save(enabled: boolean) {
+    setBusy(true);
+    const ok = await onSave({ pinSchedule: { role: "staff", id: pin.id, schedule: { enabled, days, start, end } } });
+    setBusy(false);
+    if (ok) onClose();
+  }
+  return (
+    <BottomSheet onClose={onClose}>
+      <div className="flex flex-col gap-3">
+        <h3 className="pr-10 font-bold">ตั้งวันเวลาใช้รหัส · {pin.label}</h3>
+        <p className="text-xs text-muted">นอกวัน/เวลานี้ รหัสนี้ปลดล็อกไม่ได้ และคนที่ใช้อยู่จะถูกออกจากระบบภายใน ~30 วินาที</p>
+        <div className="text-sm font-semibold">วันที่ใช้ได้</div>
+        <DateMultiPicker value={days} onChange={setDays} />
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-sm font-semibold">เปิด<input type="time" className="input-sm mt-1" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+          <label className="text-sm font-semibold">ปิด<input type="time" className="input-sm mt-1" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button className="btn btn-ghost" disabled={busy} onClick={() => save(false)}>ใช้ได้ตลอด</button>
+          <button className="btn btn-primary" disabled={busy || days.length === 0} onClick={() => save(true)}>
+            {busy ? "กำลังบันทึก..." : "บันทึก"}
+          </button>
+        </div>
+      </div>
+    </BottomSheet>
+  );
 }
 
 /** "••••••" with an eye button: asks the server for the PIN (logged), hides again after 30 s. */
@@ -321,15 +357,19 @@ function PinList({
   title,
   pins,
   disabledNote,
+  fallbackSchedule,
   onSave,
 }: {
   role: "admin" | "staff";
   title: string;
   pins: PinInfo[];
   disabledNote?: string;
+  /** staff list only: default days/hours for a new PIN schedule */
+  fallbackSchedule?: Schedule;
   onSave: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
   const [adding, setAdding] = useState(false);
+  const [timePin, setTimePin] = useState<PinInfo | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
 
@@ -403,6 +443,16 @@ function PinList({
                 <PinSecret role={role} id={p.id} revealable={p.revealable} />
                 <span>· {p.enabled ? "เปิดใช้" : "ปิดอยู่"}{p.env && " · ตั้งใน Vercel"}</span>
               </div>
+              {fallbackSchedule && (
+                <button
+                  type="button"
+                  className={`mt-1 inline-flex max-w-full items-center gap-1 rounded-lg px-2 py-0.5 text-left text-xs font-semibold ${p.schedule ? (isOpen(p.schedule) ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800") : "bg-brand-50/60 text-brand-700"}`}
+                  onClick={() => setTimePin(p)}
+                >
+                  <Clock size={13} className="shrink-0" />
+                  <span className="truncate">{p.schedule ? `${scheduleText(p.schedule)}${isOpen(p.schedule) ? "" : " · ตอนนี้นอกเวลา"}` : "ใช้ได้ตลอด · ตั้งเวลา"}</span>
+                </button>
+              )}
             </div>
             <Switch on={p.enabled} onChange={(v) => onSave({ togglePin: { role, id: p.id, enabled: v } })} />
             {p.env ? (
@@ -419,6 +469,8 @@ function PinList({
           </div>
         ))}
       </div>
+
+      {timePin && fallbackSchedule && <PinScheduleSheet pin={timePin} fallback={fallbackSchedule} onSave={onSave} onClose={() => setTimePin(null)} />}
 
       {!adding ? (
         <button className="btn btn-soft" onClick={() => setAdding(true)}>
@@ -515,6 +567,7 @@ function SettingsTab() {
         title="รหัสสตาฟ"
         pins={data.staffPins}
         disabledNote={data.staffPinDaily ? "ตอนนี้เปิด \"เปลี่ยนรหัสสตาฟทุกวัน\" อยู่ — รหัสในรายการนี้จะใช้ไม่ได้จนกว่าจะปิด" : undefined}
+        fallbackSchedule={data.schedule}
         onSave={saveSettings}
       />
 

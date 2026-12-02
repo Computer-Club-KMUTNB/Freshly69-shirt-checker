@@ -28,6 +28,8 @@ function settingText(item: string): string {
       return `ลบรหัส${ROLE(role)} ${name}`;
     case "togglePin":
       return `${state}รหัส${ROLE(role)} ${name}`;
+    case "pinSchedule":
+      return `ตั้งเวลาใช้รหัส${ROLE(role)}`;
     case "staffPinDaily":
       return "ตั้งรหัสสตาฟรายวัน";
     case "askDeviceName":

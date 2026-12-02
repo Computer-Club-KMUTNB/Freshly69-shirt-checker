@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Credit } from "@/components/Shell";
 import { useRouter } from "next/navigation";
 import { Clock, Delete, Loader2, Shirt } from "lucide-react";
 import { api, getDeviceId } from "@/lib/client";
@@ -112,6 +113,7 @@ export default function UnlockPage() {
         </button>
       </div>
       <p className="mt-5 text-center text-xs text-muted">ปลดล็อกครั้งเดียวต่อวัน</p>
+      <Credit className="mt-10" />
       <style>{`@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}`}</style>
     </main>
   );

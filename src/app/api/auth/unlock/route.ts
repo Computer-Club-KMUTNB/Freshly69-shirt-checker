@@ -1,9 +1,9 @@
 import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
-import { matchPin } from "@/lib/pins";
+import { matchPin, pinOpenNow, pinSchedule } from "@/lib/pins";
 import { COOKIE, HttpError, clientInfo, route, signSession } from "@/lib/session";
 import { getSettings } from "@/lib/settings";
-import { bangkokDate, isOpen, nextBangkokMidnight } from "@/lib/time";
+import { bangkokDate, isOpen, nextBangkokMidnight, scheduleText } from "@/lib/time";
 
 // Wrong-PIN lockout. Counted PER PHONE (many staff share one venue Wi-Fi / mobile IP, so a per-IP
 // limit would lock everyone at once) plus a looser per-IP cap against someone rotating device ids.
@@ -60,6 +60,9 @@ export const POST = route(async (req: Request) => {
   const { role, label, pinId } = match;
   if (role === "staff" && !isOpen(settings.schedule)) {
     throw new HttpError(403, "ระบบปิดอยู่ (นอกวัน/เวลาแจกเสื้อ)");
+  }
+  if (!pinOpenNow(role, pinId, settings)) {
+    throw new HttpError(403, `รหัสนี้ใช้ได้เฉพาะ ${scheduleText(pinSchedule(role, pinId, settings)!)}`);
   }
 
   // "ชื่อเล่น (ชื่อรหัส)" — either part may be missing

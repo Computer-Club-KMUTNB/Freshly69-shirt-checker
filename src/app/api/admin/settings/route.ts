@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { dailyPin } from "@/lib/pin";
-import { ENV_ID, newPin, publicPins, renamePin, usableAdminPins, type PinEnv, type Role } from "@/lib/pins";
+import { ENV_ID, newPin, publicPins, renamePin, setPinSchedule, usableAdminPins, type PinEnv, type Role } from "@/lib/pins";
 import { HttpError, requireSession, route, writeLog } from "@/lib/session";
 import { getSettings, saveSettings, type Settings } from "@/lib/settings";
-import { bangkokDate } from "@/lib/time";
+import { bangkokDate, parseSchedule } from "@/lib/time";
 
 const pinEnv = (): PinEnv => ({
   adminPin: process.env.ADMIN_PIN,
@@ -38,6 +38,7 @@ const isRole = (r: unknown): r is Role => r === "admin" || r === "staff";
  *   { removePin: { role, id } }              delete a PIN (env PINs can't be deleted → 400)
  *   { togglePin: { role, id, enabled } }     switch a PIN on / off
  *   { renamePin: { role, id, label } }       rename a PIN (incl. the Vercel env PINs)
+ *   { pinSchedule: { role, id, schedule } }  staff PIN usable only on these days/hours (enabled:false = any time)
  *   { staffPinDaily, schedule }
  * Anyone logged in with a PIN that gets removed or switched off is logged out on their next request.
  * The last usable admin PIN can't be removed / switched off (the admin would be locked out).
@@ -75,6 +76,18 @@ export const POST = route(async (req: Request) => {
     changed.push(`renamePin:${role}:${String(label).trim().slice(0, 30)}`);
   }
 
+  if (b.pinSchedule) {
+    const { role, id } = b.pinSchedule;
+    if (!isRole(role)) throw new HttpError(400, "ประเภทรหัสไม่ถูกต้อง");
+    try {
+      const sc = b.pinSchedule.schedule ? parseSchedule(b.pinSchedule.schedule) : null;
+      next = { ...next, ...setPinSchedule(role, String(id ?? ""), sc, next) };
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
+    changed.push(`pinSchedule:${role}:${String(id) === ENV_ID[role] ? "env" : String(id)}`);
+  }
+
   for (const op of ["removePin", "togglePin"] as const) {
     if (!b[op]) continue;
     const { role, id } = b[op];
@@ -102,11 +115,11 @@ export const POST = route(async (req: Request) => {
     changed.push("staffPinDaily");
   }
   if (b.schedule) {
-    const sc = b.schedule;
-    const days = Array.isArray(sc.days) ? sc.days.filter((d: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(d))) : [];
-    const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
-    if (!hhmm.test(sc.start) || !hhmm.test(sc.end) || sc.start >= sc.end) throw new HttpError(400, "เวลาเปิด/ปิดไม่ถูกต้อง");
-    next.schedule = { enabled: !!sc.enabled, days, start: sc.start, end: sc.end };
+    try {
+      next.schedule = parseSchedule(b.schedule);
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
     changed.push("schedule");
   }
 

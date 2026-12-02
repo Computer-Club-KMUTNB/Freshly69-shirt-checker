@@ -30,6 +30,34 @@ export function isOpen(schedule: Schedule, d = new Date()): boolean {
   return schedule.days.includes(bangkokDate(d)) && t >= schedule.start && t < schedule.end;
 }
 
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Check a schedule sent by the admin page. Throws a Thai message. */
+export function parseSchedule(raw: unknown): Schedule {
+  const sc = (raw ?? {}) as Record<string, unknown>;
+  const days = Array.isArray(sc.days) ? [...new Set(sc.days.map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort() : [];
+  const start = String(sc.start ?? "");
+  const end = String(sc.end ?? "");
+  if (!HHMM.test(start) || !HHMM.test(end) || start >= end) throw new Error("เวลาเปิด/ปิดไม่ถูกต้อง");
+  if (sc.enabled && days.length === 0) throw new Error("เลือกวันอย่างน้อย 1 วัน");
+  return { enabled: !!sc.enabled, days, start, end };
+}
+
+const THAI_MONTH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+
+/** "2, 3, 4 ธ.ค. 16:00–20:00" */
+export function scheduleText(sc: Schedule): string {
+  if (!sc.enabled) return "ใช้ได้ตลอด";
+  const byMonth = new Map<string, number[]>();
+  for (const d of [...sc.days].sort()) {
+    const [y, m, day] = d.split("-").map(Number);
+    const k = `${y}-${m}`;
+    byMonth.set(k, [...(byMonth.get(k) ?? []), day]);
+  }
+  const dates = [...byMonth].map(([k, ds]) => `${ds.join(", ")} ${THAI_MONTH[Number(k.split("-")[1]) - 1]}`).join(" · ");
+  return `${dates || "ไม่ได้เลือกวัน"} ${sc.start}–${sc.end}`;
+}
+
 export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return "-";
   return new Intl.DateTimeFormat("th-TH", {

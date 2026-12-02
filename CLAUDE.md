@@ -64,6 +64,9 @@ on Vercel, Supabase Postgres. See README for setup.
 - Log = handouts only: scan/search, confirm, void by STAFF. Admin actions are not logged (writeLog skips
   role admin); unlocks are not logged; the Log tab only shows those 3 kinds (filter: สแกน/ค้นหา, ยืนยันแจก, ยกเลิก/แก้ไข).
 - Opening hours restriction is an admin toggle (default off; admin always allowed).
+  Each staff PIN can also have its own days/hours (`PinEntry.schedule` / `envSchedules.staff`); both must pass.
+  Outside its hours the PIN can't unlock and its sessions are dropped by `pinStillValid`. Admin PINs are never time-limited.
+- Credit line "พัฒนาโดย ชมรมคอมพิวเตอร์ มจพ." (`Credit` in Shell.tsx): small, grey, end of page only — never over the camera / nav.
 - Camera: flash (torch via `applyConstraints`, works on Android Chrome and recent iOS Safari —
   verify on a real iPhone), lens switch, zoom, tap-to-focus where supported, manual id input.
   Card barcode = 13-digit student id, probably Code 128 (unverified → QA item).

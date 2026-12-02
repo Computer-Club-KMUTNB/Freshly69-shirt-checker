@@ -120,7 +120,10 @@ export default function Shell({ children, adminOnly = false }: { children: React
         </div>
       </header>
 
-      <main className="mx-auto w-full min-w-0 max-w-2xl px-4 pb-32 pt-4">{s ? children : <PageSkeleton />}</main>
+      <main className="mx-auto w-full min-w-0 max-w-2xl px-4 pb-32 pt-4">
+        {s ? children : <PageSkeleton />}
+        <Credit />
+      </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
         <div className="mx-auto flex max-w-md justify-around rounded-2xl border border-line bg-white/95 p-1.5 shadow-[0_12px_32px_-12px_rgb(124_45_18/0.35)] backdrop-blur">
@@ -142,6 +145,11 @@ export default function Shell({ children, adminOnly = false }: { children: React
       </nav>
     </Ctx.Provider>
   );
+}
+
+/** Maker credit: small grey line at the very end of each page. */
+export function Credit({ className = "mt-8" }: { className?: string }) {
+  return <p className={`${className} select-none text-center text-[11px] text-muted/60`}>พัฒนาโดย ชมรมคอมพิวเตอร์ มจพ.</p>;
 }
 
 function PageSkeleton() {

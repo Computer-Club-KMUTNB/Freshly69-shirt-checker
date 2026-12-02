@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dailyPin, hashPin } from "./pin";
-import { ENV_ID, MAX_PINS_PER_ROLE, matchPin, newPin, pinStillValid, publicPins, usableAdminPins, type PinEntry, type PinSettings } from "./pins";
+import { ENV_ID, MAX_PINS_PER_ROLE, matchPin, newPin, pinOpenNow, pinStillValid, publicPins, setPinSchedule, usableAdminPins, type PinEntry, type PinSettings } from "./pins";
+import { parseSchedule, scheduleText } from "./time";
 
 const SECRET = "s".repeat(40);
 const env = { adminPin: "999999", staffPin: "888888", secret: SECRET, today: "2026-12-02" };
@@ -136,5 +137,43 @@ describe("renamePin (edit admin / staff names)", () => {
     const { renamePin } = await import("./pins");
     expect(() => renamePin("staff", "x", "   ", settings())).toThrow();
     expect(() => renamePin("staff", "nope", "A", settings())).toThrow("ไม่พบ");
+  });
+});
+
+describe("per-PIN open hours (staff)", () => {
+  // 2026-12-02 17:00 Bangkok = 10:00 UTC
+  const at = (utc: string) => ({ ...env, now: new Date(utc) });
+  const sc = { enabled: true, days: ["2026-12-02"], start: "16:00", end: "20:00" };
+  const s = settings({ staffPins: [{ ...entry("333333", "โต๊ะ 1"), schedule: sc }], adminPins: [{ ...entry("111111", "บอส"), schedule: sc }] });
+  it("valid inside the hours, logged out outside", () => {
+    expect(pinStillValid("staff", "โต๊ะ 1", s, at("2026-12-02T10:00:00Z"))).toBe(true);
+    expect(pinStillValid("staff", "โต๊ะ 1", s, at("2026-12-02T13:30:00Z"))).toBe(false); // 20:30
+    expect(pinStillValid("staff", "โต๊ะ 1", s, at("2026-12-03T10:00:00Z"))).toBe(false); // other day
+  });
+  it("admin PINs are never limited", () => expect(pinStillValid("admin", "บอส", s, at("2026-12-03T10:00:00Z"))).toBe(true));
+  it("env staff PIN can have hours too", () => {
+    const e = settings({ envSchedules: { staff: sc } });
+    expect(pinOpenNow("staff", ENV_ID.staff, e, new Date("2026-12-02T10:00:00Z"))).toBe(true);
+    expect(pinOpenNow("staff", ENV_ID.staff, e, new Date("2026-12-02T08:00:00Z"))).toBe(false);
+  });
+  it("setPinSchedule: set, clear, admin refused", () => {
+    const base = settings({ staffPins: [entry("333333", "โต๊ะ 1")] });
+    expect(setPinSchedule("staff", "โต๊ะ 1", sc, base).staffPins![0].schedule).toEqual(sc);
+    expect(setPinSchedule("staff", "โต๊ะ 1", { ...sc, enabled: false }, base).staffPins![0].schedule).toBeUndefined();
+    expect(setPinSchedule("staff", ENV_ID.staff, sc, base).envSchedules?.staff).toEqual(sc);
+    expect(() => setPinSchedule("admin", "x", sc, base)).toThrow();
+  });
+  it("publicPins shows the schedule", () => expect(publicPins("staff", s, env).find((p) => p.id === "โต๊ะ 1")?.schedule).toEqual(sc));
+});
+
+describe("parseSchedule / scheduleText", () => {
+  it("validates", () => {
+    expect(() => parseSchedule({ enabled: true, days: [], start: "16:00", end: "20:00" })).toThrow("เลือกวัน");
+    expect(() => parseSchedule({ enabled: true, days: ["2026-12-02"], start: "20:00", end: "16:00" })).toThrow();
+    expect(parseSchedule({ enabled: true, days: ["2026-12-03", "2026-12-02", "bad"], start: "16:00", end: "20:00" }).days).toEqual(["2026-12-02", "2026-12-03"]);
+  });
+  it("Thai summary", () => {
+    expect(scheduleText({ enabled: true, days: ["2026-12-03", "2026-12-02", "2026-12-08"], start: "16:00", end: "20:00" })).toBe("2, 3, 8 ธ.ค. 16:00–20:00");
+    expect(scheduleText({ enabled: false, days: [], start: "16:00", end: "20:00" })).toBe("ใช้ได้ตลอด");
   });
 });
