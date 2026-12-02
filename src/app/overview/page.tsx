@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Check, Clock, Copy, Download, FileText, RefreshCw, ScanLine } from "lucide-react";
+import { AlertTriangle, Check, Clock, Copy, Download, FileText, RefreshCw } from "lucide-react";
 import BottomSheet from "@/components/BottomSheet";
+import PendingScans from "@/components/PendingScans";
 import Shell from "@/components/Shell";
 import { FACULTY_KEYS, ISSUE_LABEL, SIZES } from "@/lib/constants";
 import { summarize, summaryCsv, summaryText, type RawStats, type Tally } from "@/lib/stats";
@@ -136,16 +137,11 @@ function Overview() {
         </div>
       </section>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="card">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-muted"><Clock size={14} /> แจกวันนี้</div>
-          <div className="mt-0.5 text-2xl font-bold tabular-nums">{n(todayTotal)}</div>
-        </div>
-        <div className="card">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700"><ScanLine size={14} /> สแกนแล้วยังไม่ยืนยัน</div>
-          <div className="mt-0.5 text-2xl font-bold tabular-nums text-amber-600">{n(raw.pending_scans)}</div>
-        </div>
+      <div className="card flex items-center justify-between">
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-muted"><Clock size={14} /> แจกวันนี้</div>
+        <div className="text-2xl font-bold tabular-nums">{n(todayTotal)}</div>
       </div>
+      <PendingScans count={raw.pending_scans} />
 
       <Section title="ชาย / หญิง">
         <div className="grid grid-cols-2 gap-3">

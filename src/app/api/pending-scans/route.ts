@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { studentNames, whoLabel } from "@/lib/lognames";
+import { studentInfo, whoLabel } from "@/lib/lognames";
 import { requireSession, route } from "@/lib/session";
 
 const OK = ["ok", "dup_same", "dup_size", "dup_person"];
 
 /**
- * ADMIN: "สแกนแล้วยังไม่ยืนยัน" in detail — students whose scan/search said they could get a shirt
+ * STAFF + ADMIN (overview page): "สแกนแล้วยังไม่ยืนยัน" in detail — students whose scan/search said they could get a shirt
  * but who have no active handout. For each: last scan (when, desk, who) and what happened next
  * (cancel = staff pressed ยกเลิก/✕, confirm_fail = rejected, nothing = closed app / lost connection).
  */
 export const GET = route(async () => {
-  await requireSession("admin");
+  await requireSession("staff");
   type L = { at: string; action: string; role: string | null; device_name: string | null; student_id: string; faculty: string | null; detail: Record<string, unknown> | null };
   const logs: L[] = [];
   for (let from = 0; ; from += 1000) {
@@ -52,6 +52,6 @@ export const GET = route(async () => {
     })
     .filter((x): x is NonNullable<typeof x> => !!x)
     .sort((a, b) => b.scannedAt.localeCompare(a.scannedAt));
-  const names = await studentNames(rows.map((r) => r.studentId));
-  return NextResponse.json(rows.map((r) => ({ ...r, name: names.get(r.studentId) ?? null })));
+  const info = await studentInfo(rows.map((r) => r.studentId));
+  return NextResponse.json(rows.map((r) => ({ ...r, name: info.get(r.studentId)?.name ?? null, phone: info.get(r.studentId)?.phone ?? null, sizes: info.get(r.studentId)?.sizes ?? [] })));
 });

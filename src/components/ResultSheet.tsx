@@ -16,6 +16,10 @@ interface Props {
   onRelookup: (studentId: string) => void;
   /** Close the sheet and go back to scanning the next card. */
   onDone: () => void;
+  /** Extra line at the top (e.g. "ยืนยันว่าน้องได้รับเสื้อแล้ว") */
+  note?: string;
+  /** false: closing without confirming is not logged as "cancel" (used from the overview list) */
+  logCancel?: boolean;
 }
 
 const who = (c: Candidate) => `${c.title ?? ""}${c.fullName}`;
@@ -59,7 +63,7 @@ function Person({ c, studentId, size }: { c: Candidate; studentId: string; size?
 }
 
 /** Bottom sheet shown after a scan/search: the status popup + confirm / edit / done buttons. */
-export default function ResultSheet({ apiBase = "/api", lookup, faculty, onRelookup, onDone }: Props) {
+export default function ResultSheet({ apiBase = "/api", lookup, faculty, onRelookup, onDone, note, logCancel = true }: Props) {
   const [rowId, setRowId] = useState<number | null>(null);
   const [size, setSize] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -259,7 +263,7 @@ export default function ResultSheet({ apiBase = "/api", lookup, faculty, onReloo
 
   /** Closing a result that could have been handed out → record "cancel" so the Log explains it. */
   function cancel() {
-    if (showConfirm && apiBase === "/api") {
+    if (showConfirm && apiBase === "/api" && logCancel) {
       api("/api/cancel", { body: { studentId: r.studentId, faculty, result: r.result } }).catch(() => {});
     }
     onDone();
@@ -268,7 +272,7 @@ export default function ResultSheet({ apiBase = "/api", lookup, faculty, onReloo
   return (
     <Sheet onClose={busy ? undefined : cancel}>
       <div className="flex items-center justify-between pr-11 text-sm">
-        <span className="font-semibold text-muted">ผลการตรวจ</span>
+        <span className="font-semibold text-muted">{note ?? "ผลการตรวจ"}</span>
         <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700">คณะ {faculty}</span>
       </div>
       {body}

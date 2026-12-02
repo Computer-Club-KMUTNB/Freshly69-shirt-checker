@@ -18,7 +18,8 @@ on Vercel, Supabase Postgres. See README for setup.
 4. **Every API route starts with `requireSession(role)`** (`src/lib/session.ts`) and is wrapped in `route()`.
    Staff endpoints must never return names/phones of anyone except the student being scanned.
    Exception (owner's decision 26/11): the "รายชื่อ" page — not received (names + phones), latest handouts,
-   duplicate-id problems (`/api/roster/*`) — is open to staff too. Logs + settings stay admin only (`/api/admin/*`).
+   duplicate-id problems (`/api/roster/*`) — is open to staff too, and so is the overview box
+   "สแกนแล้วยังไม่ยืนยัน" (`/api/pending-scans`: names + phones + who scanned; "รับแล้ว" opens the normal confirm sheet). Logs + settings stay admin only (`/api/admin/*`).
 5. **Rules live in `src/lib/rules.ts` (pure, unit-tested).** API routes re-run them server side on
    confirm — never trust what the phone sends. Add/adjust tests in `rules.test.ts` with any rule change.
 6. **Log every action** with `writeLog()` (scan, search, confirm, void, unlock, view_pending, settings).

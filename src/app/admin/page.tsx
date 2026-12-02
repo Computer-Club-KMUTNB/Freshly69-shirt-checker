@@ -54,56 +54,6 @@ const Err = ({ e }: { e: string }) => (e ? <p className="rounded-xl bg-red-50 px
 // ---------- logs ----------
 interface LogRow { id: number; at: string; action: string; role: string | null; device_name: string | null; who: string; student_id: string | null; student_name: string | null; faculty: string | null; detail: Record<string, unknown> | null }
 
-interface PendingScan { studentId: string; name: string | null; result: string; scannedAt: string; faculty: string | null; who: string; scans: number; outcome: "cancel" | "confirm_fail" | "none"; outcomeDetail: string | null }
-
-const OUTCOME: Record<PendingScan["outcome"], { text: string; tone: string }> = {
-  cancel: { text: "สตาฟกดยกเลิก / ✕ (ตั้งใจไม่แจก)", tone: "bg-gray-100 text-gray-700" },
-  confirm_fail: { text: "กดยืนยันแล้วไม่สำเร็จ", tone: "bg-red-50 text-red-700" },
-  none: { text: "ไม่มีการกดยืนยัน/ยกเลิก — อาจเน็ตหลุด หรือปิดแอปไปก่อน", tone: "bg-amber-50 text-amber-800" },
-};
-
-/** Students scanned OK but never handed a shirt — with who scanned, when, and what happened next. */
-function PendingScans({ onPick }: { onPick: (studentId: string) => void }) {
-  const { data, error, reload, loading } = useCached<PendingScan[]>("/api/admin/pending-scans", { refreshMs: 30_000 });
-  const [open, setOpen] = useState(false);
-  const n = data?.length ?? 0;
-  return (
-    <section className={`card flex flex-col gap-2 ${n ? "border-amber-300" : ""}`}>
-      <button className="flex items-center justify-between gap-2 text-left" onClick={() => setOpen((o) => !o)}>
-        <span className="text-sm font-bold">
-          สแกนแล้วยังไม่ยืนยัน{" "}
-          <span className={`ml-1 rounded-full px-2 py-0.5 text-xs ${n ? "bg-amber-500 text-white" : "bg-emerald-50 text-emerald-700"}`}>{data ? n : "…"}</span>
-        </span>
-        <span className="text-xs font-semibold text-brand-700">{open ? "ซ่อน" : "ดูรายละเอียด"}</span>
-      </button>
-      {error && <Err e={error} />}
-      {open && (
-        <div className="flex flex-col gap-2">
-          {data && n === 0 && <p className="text-sm text-muted">ไม่มี — ทุกคนที่สแกนผ่านได้รับเสื้อแล้ว</p>}
-          {(data ?? []).map((p) => (
-            <div key={p.studentId} className="rounded-xl border border-line bg-white p-2.5 text-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">{p.name ?? "-"}</div>
-                  <div className="font-mono text-xs text-muted">{p.studentId} · คณะ {p.faculty ?? "-"}</div>
-                </div>
-                <button className="shrink-0 text-xs font-semibold text-brand-700 underline" onClick={() => onPick(p.studentId)}>ดูประวัติ</button>
-              </div>
-              <div className="mt-1 text-xs text-muted">
-                สแกนล่าสุด {fmtDateTime(p.scannedAt)} โดย <b className="text-ink">{p.who}</b>{p.scans > 1 ? ` · สแกน ${p.scans} ครั้ง` : ""}
-              </div>
-              <div className={`mt-1.5 rounded-lg px-2 py-1 text-xs font-semibold ${OUTCOME[p.outcome].tone}`}>
-                {OUTCOME[p.outcome].text}{p.outcomeDetail ? `: ${p.outcomeDetail}` : ""}
-              </div>
-            </div>
-          ))}
-          <button className="self-end text-xs text-muted" onClick={reload}>{loading ? "กำลังโหลด..." : "รีเฟรช"}</button>
-        </div>
-      )}
-    </section>
-  );
-}
-
 /** "YYYY-MM-DDTHH:mm" in the phone's local time (what <input type="datetime-local"> uses). */
 const localInput = (d: Date) => {
   const z = (n: number) => String(n).padStart(2, "0");
@@ -155,6 +105,11 @@ function Logs() {
   useEffect(() => {
     load();
   }, [load]);
+  // opened from "ดูประวัติ" on the overview list
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("studentId");
+    if (id && /^\d{1,13}$/.test(id)) setStudentId(id);
+  }, []);
 
   const quick = (k: "today" | "yesterday" | "all") => {
     if (k === "all") {
@@ -172,15 +127,6 @@ function Logs() {
 
   return (
     <div className="flex flex-col gap-3">
-      <PendingScans
-        onPick={(id) => {
-          setStudentId(id);
-          setAction("");
-          setFrom("");
-          setTo("");
-          setFaculty("");
-        }}
-      />
       <section className="card flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-bold">ตัวกรอง</span>
