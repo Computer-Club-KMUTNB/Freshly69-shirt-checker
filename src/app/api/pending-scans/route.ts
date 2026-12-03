@@ -26,9 +26,15 @@ export const GET = route(async () => {
     logs.push(...(data as L[]));
     if (data.length < 1000) break;
   }
-  const { data: active, error } = await db().from("distributions").select("student_id").is("voided_at", null);
-  if (error) throw error;
-  const given = new Set(active.map((d) => d.student_id));
+  // page through: Supabase returns at most 1000 rows per request (one unpaged read here once showed
+  // every handout after the 1000th as "not confirmed")
+  const given = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db().from("distributions").select("id, student_id").is("voided_at", null).order("id").range(from, from + 999);
+    if (error) throw error;
+    for (const d of data) given.add(d.student_id);
+    if (data.length < 1000) break;
+  }
 
   const byId = new Map<string, L[]>();
   for (const l of logs) if (!given.has(l.student_id)) byId.set(l.student_id, [...(byId.get(l.student_id) ?? []), l]);
