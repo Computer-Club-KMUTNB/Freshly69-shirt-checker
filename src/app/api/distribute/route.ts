@@ -3,10 +3,12 @@ import { FACULTY_KEYS } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { lookup } from "@/lib/lookup";
 import { validateConfirm } from "@/lib/rules";
-import { HttpError, requireSession, route, writeLog } from "@/lib/session";
+import { RECEIVED } from "@/lib/problemtext";
+import { HttpError, requireSession, route, writeLog, writeLogNow } from "@/lib/session";
 
 /**
- * ยืนยันแจก. POST { studentId, faculty, rowId?, size? }
+ * ยืนยันแจก. POST { studentId, faculty, rowId?, size?, via? }
+ * via "manage" = from จัดการ → รับเสื้อแล้ว (ปัญหาที่พบ): also logs case_close "รับเสื้อแล้ว" (every role) so it shows in จัดการแล้ว.
  * Re-checks every rule on the server (never trusts what the phone shows).
  */
 export const POST = route(async (req: Request) => {
@@ -47,5 +49,8 @@ export const POST = route(async (req: Request) => {
     faculty,
     detail: { distributionId: data.id, size: v.size, rowId: v.rowId, issue: result.result },
   });
+  if (body.via === "manage") {
+    await writeLogNow(s, "case_close", { studentId: result.studentId, faculty, detail: { reason: RECEIVED, size: v.size, distributionId: data.id } });
+  }
   return NextResponse.json({ distribution: data });
 });

@@ -19,7 +19,7 @@ on Vercel, Supabase Postgres. See README for setup.
    Staff endpoints must never return names/phones of anyone except the student being scanned.
    Exception (owner's decision 26/11): the "รายชื่อ" page — not received (names + phones), latest handouts,
    duplicate-id problems (`/api/roster/*`) — is open to staff too, and so is the overview box
-   "สแกนแล้วยังไม่ยืนยัน" (`/api/pending-scans`: names + phones + who scanned; "รับแล้ว" opens the normal confirm sheet). Logs + settings stay admin only (`/api/admin/*`).
+   "ปัญหาที่พบ" (`/api/pending-scans`: tabs แจกไม่สำเร็จ / มาผิดคณะ / ไม่มีในระบบ; names + phones of every form on that id + who scanned; "รับแล้ว" opens the normal confirm sheet). Logs + settings stay admin only (`/api/admin/*`).
 5. **Rules live in `src/lib/rules.ts` (pure, unit-tested).** API routes re-run them server side on
    confirm — never trust what the phone sends. Add/adjust tests in `rules.test.ts` with any rule change.
 6. **Log every action** with `writeLog()` (scan, search, confirm, void, unlock, view_pending, settings).
@@ -62,7 +62,7 @@ on Vercel, Supabase Postgres. See README for setup.
 - Bottom nav: staff = สแกน · ภาพรวม · รายชื่อ; admin = สแกน · ภาพรวม · รายชื่อ · ทดสอบ · แอดมิน (Log, ตั้งค่า).
   "รายชื่อ" (`components/Roster.tsx`) = tabs ยังไม่รับ / แจกล่าสุด / ปัญหา + faculty popup (`FacultyPicker`) + search.
 - Log = handouts only: scan/search, confirm, void by STAFF. Admin actions are not logged (writeLog skips
-  role admin); unlocks are not logged; the Log tab only shows those 3 kinds (filter: สแกน/ค้นหา, ยืนยันแจก, ยกเลิก/แก้ไข).
+  role admin) — except closing/reopening a "ปัญหาที่พบ" case (`case_close` / `case_reopen` via `writeLogNow`, every role); unlocks are not logged; the Log tab only shows those 3 kinds (filter: สแกน/ค้นหา, ยืนยันแจก, ยกเลิก/แก้ไข).
 - Opening hours restriction is an admin toggle (default off; admin always allowed).
   Each staff PIN can also have its own days/hours (`PinEntry.schedule` / `envSchedules.staff`); both must pass.
   Outside its hours the PIN can't unlock and its sessions are dropped by `pinStillValid`. Admin PINs are never time-limited.

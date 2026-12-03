@@ -1,63 +1,60 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { studentInfo, whoLabel } from "@/lib/lognames";
-import { requireSession, route } from "@/lib/session";
+import { CLOSE_REASONS, NOT_ORDERED } from "@/lib/problemtext";
+import { loadProblemRows } from "@/lib/problems";
+import { normalizeStudentId } from "@/lib/rules";
+import { HttpError, requireSession, route, writeLogNow } from "@/lib/session";
 
-const OK = ["ok", "dup_same", "dup_size", "dup_person"];
-
-/**
- * STAFF + ADMIN (overview page): "สแกนแล้วยังไม่ยืนยัน" in detail — students whose scan/search said they could get a shirt
- * but who have no active handout. For each: last scan (when, desk, who) and what happened next
- * (cancel = staff pressed ยกเลิก/✕, confirm_fail = rejected, nothing = closed app / lost connection).
- */
+/** STAFF + ADMIN (overview "ปัญหาที่พบ"): the problem rows (see lib/problems.ts) + every form on each id (names, phones). */
 export const GET = route(async () => {
   await requireSession("staff");
-  type L = { at: string; action: string; role: string | null; device_name: string | null; student_id: string; faculty: string | null; detail: Record<string, unknown> | null };
-  const logs: L[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await db()
-      .from("logs")
-      .select("at, action, role, device_name, student_id, faculty, detail")
-      .in("action", ["scan", "search", "cancel", "confirm_fail"])
-      .not("student_id", "is", null)
-      .order("id")
-      .range(from, from + 999);
-    if (error) throw error;
-    logs.push(...(data as L[]));
-    if (data.length < 1000) break;
-  }
-  // page through: Supabase returns at most 1000 rows per request (one unpaged read here once showed
-  // every handout after the 1000th as "not confirmed")
-  const given = new Set<string>();
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await db().from("distributions").select("id, student_id").is("voided_at", null).order("id").range(from, from + 999);
-    if (error) throw error;
-    for (const d of data) given.add(d.student_id);
-    if (data.length < 1000) break;
-  }
+  const rows = await loadProblemRows();
 
-  const byId = new Map<string, L[]>();
-  for (const l of logs) if (!given.has(l.student_id)) byId.set(l.student_id, [...(byId.get(l.student_id) ?? []), l]);
-  const rows = [...byId.entries()]
-    .map(([id, ls]) => {
-      const scans = ls.filter((l) => (l.action === "scan" || l.action === "search") && OK.includes(String(l.detail?.result)));
-      if (!scans.length) return null;
-      const last = scans[scans.length - 1];
-      const after = ls.filter((l) => l.at >= last.at && (l.action === "cancel" || l.action === "confirm_fail"));
-      const next = after[after.length - 1];
+  // every form response for these ids (dup ids have 2+): name, size, which faculty's form, faculty of the id
+  type S = { student_id: string; title: string | null; full_name: string; phone: string | null; size: string; form_faculty: string; id_faculty: string | null; submitted_at: string | null };
+  const forms = new Map<string, S[]>();
+  const want = [...new Set(rows.filter((r) => r.result !== "not_found").map((r) => r.studentId))];
+  for (let i = 0; i < want.length; i += 200) {
+    const { data, error } = await db()
+      .from("students")
+      .select("student_id, title, full_name, phone, size, form_faculty, id_faculty, submitted_at")
+      .in("student_id", want.slice(i, i + 200));
+    if (error) throw error;
+    for (const f of data as S[]) forms.set(f.student_id, [...(forms.get(f.student_id) ?? []), f]);
+  }
+  return NextResponse.json(
+    rows.map((r) => {
+      const fs = (forms.get(r.studentId) ?? []).sort((a, b) => (a.submitted_at ?? "").localeCompare(b.submitted_at ?? ""));
+      const idFaculty = fs.find((f) => f.id_faculty)?.id_faculty ?? fs[0]?.form_faculty ?? null; // same as rules.correctFaculty
       return {
-        studentId: id,
-        result: String(last.detail?.result),
-        scannedAt: last.at,
-        faculty: last.faculty,
-        who: whoLabel(last.device_name, last.role),
-        scans: scans.length,
-        outcome: next ? next.action : "none",
-        outcomeDetail: next?.action === "confirm_fail" ? String(next.detail?.error ?? "") : null,
+        ...r,
+        name: fs[0] ? `${fs[0].title ?? ""}${fs[0].full_name}` : null,
+        phone: fs.find((f) => f.phone)?.phone ?? null,
+        sizes: [...new Set(fs.map((f) => f.size).filter(Boolean))],
+        idFaculty,
+        people: fs.map((f) => ({ name: `${f.title ?? ""}${f.full_name}`, size: f.size, formFaculty: f.form_faculty, phone: f.phone })),
       };
-    })
-    .filter((x): x is NonNullable<typeof x> => !!x)
-    .sort((a, b) => b.scannedAt.localeCompare(a.scannedAt));
-  const info = await studentInfo(rows.map((r) => r.studentId));
-  return NextResponse.json(rows.map((r) => ({ ...r, name: info.get(r.studentId)?.name ?? null, phone: info.get(r.studentId)?.phone ?? null, sizes: info.get(r.studentId)?.sizes ?? [] })));
+    }),
+  );
+});
+
+/**
+ * STAFF + ADMIN: close a case without a handout (ไม่มารับ / สละสิทธิ์ / ติดต่อไม่ได้ / ไม่ได้สั่งเสื้อ / own text)
+ * or reopen it. Body { studentId, op: "close" | "reopen", reason? }. Logged for every role (owner, 3 Dec).
+ */
+export const POST = route(async (req: Request) => {
+  const s = await requireSession("staff");
+  const b = await req.json().catch(() => ({}));
+  const studentId = normalizeStudentId(String(b.studentId ?? ""));
+  if (!studentId) throw new HttpError(400, "รหัสนักศึกษาไม่ถูกต้อง");
+  if (b.op === "reopen") {
+    await writeLogNow(s, "case_reopen", { studentId });
+    return NextResponse.json({ ok: true });
+  }
+  if (b.op !== "close") throw new HttpError(400, "คำสั่งไม่ถูกต้อง");
+  const reason = String(b.reason ?? "").trim().slice(0, 100);
+  if (!reason) throw new HttpError(400, "เลือกเหตุผลก่อน");
+  const known = [...CLOSE_REASONS, NOT_ORDERED] as string[];
+  await writeLogNow(s, "case_close", { studentId, detail: { reason, custom: !known.includes(reason) } });
+  return NextResponse.json({ ok: true });
 });

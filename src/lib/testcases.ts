@@ -38,8 +38,39 @@ const ISSUE: Record<TestProblem, IssueType> = {
   dup_person: "dup_person",
 };
 
-const otherFaculty = (f: string) => FACULTY_KEYS.find((k) => k !== f) ?? f;
-const otherSize = (s: string) => SIZES[(SIZES.indexOf(s) + 1) % SIZES.length] ?? "M";
+export const otherFaculty = (f: string) => FACULTY_KEYS.find((k) => k !== f) ?? f;
+export const otherSize = (s: string) => SIZES[(SIZES.indexOf(s) + 1) % SIZES.length] ?? "M";
+
+/**
+ * Editor choices, worded like the "ปัญหาที่พบ" box keywords. Each sets problem + where/what the 2nd form is.
+ * second: "same" / "other" faculty and size of the 2nd form (undefined = not a duplicate case).
+ */
+export const KEYWORD_PRESETS: { key: string; label: string; hint: string; problem: TestProblem; faculty?: "same" | "other"; size?: "same" | "other" }[] = [
+  { key: "none", label: "ไม่มีปัญหา", hint: "สแกนที่คณะของตัวเอง → แจกได้", problem: "none" },
+  { key: "s_ss", label: "รหัสซ้ำ ชื่อเดียวกัน คณะเดียวกัน ไซส์เดียวกัน", hint: "คนเดียวกรอก 2 ครั้ง ฟอร์มคณะเดียวกัน ไซส์เดียวกัน → แจกได้", problem: "dup_same", faculty: "same", size: "same" },
+  { key: "s_os", label: "รหัสซ้ำ ชื่อเดียวกัน คนละคณะ ไซส์เดียวกัน", hint: "คนเดียวกรอก 2 ฟอร์ม คนละคณะ ไซส์เดียวกัน → แจกได้", problem: "dup_same", faculty: "other", size: "same" },
+  { key: "s_so", label: "รหัสซ้ำ ชื่อเดียวกัน คณะเดียวกัน คนละไซส์", hint: "คนเดียวกรอก 2 ครั้ง ไซส์ต่างกัน → ต้องเลือกไซส์", problem: "dup_size", faculty: "same", size: "other" },
+  { key: "s_oo", label: "รหัสซ้ำ ชื่อเดียวกัน คนละคณะ คนละไซส์", hint: "คนเดียวกรอก 2 ฟอร์ม คนละคณะ ไซส์ต่างกัน → ต้องเลือกไซส์", problem: "dup_size", faculty: "other", size: "other" },
+  { key: "p_so", label: "รหัสซ้ำ คนละชื่อ คณะเดียวกัน คนละไซส์", hint: "2 คนใช้รหัสเดียวกัน ฟอร์มคณะเดียวกัน → ต้องเลือกคน", problem: "dup_person", faculty: "same", size: "other" },
+  { key: "p_oo", label: "รหัสซ้ำ คนละชื่อ คนละคณะ คนละไซส์", hint: "2 คนใช้รหัสเดียวกัน ฟอร์มคนละคณะ → ต้องเลือกคน", problem: "dup_person", faculty: "other", size: "other" },
+  { key: "received", label: "รับไปแล้ว", hint: "สร้างมาพร้อมสถานะแจกแล้ว", problem: "received" },
+];
+
+/** Fields a preset sets on a case (keeps a 2nd faculty / size the user already picked if it still fits). */
+export function applyPreset(key: string, c: Partial<TestCase>): Partial<TestCase> {
+  const pr = KEYWORD_PRESETS.find((x) => x.key === key);
+  if (!pr) return {};
+  const fac = c.faculty ?? FACULTY_KEYS[0];
+  const size = c.size ?? "M";
+  if (!pr.faculty) return { problem: pr.problem, second_faculty: null, second_size: null };
+  const keepFac = c.second_faculty && (pr.faculty === "same" ? c.second_faculty === fac : c.second_faculty !== fac);
+  const keepSize = c.second_size && (pr.size === "same" ? c.second_size === size : c.second_size !== size);
+  return {
+    problem: pr.problem,
+    second_faculty: keepFac ? c.second_faculty! : pr.faculty === "same" ? fac : otherFaculty(fac),
+    second_size: keepSize ? c.second_size! : pr.size === "same" ? size : otherSize(size),
+  };
+}
 
 /** row ids: case.id*10+1 = main response, +2 = second response (dup cases). */
 export function caseToRows(c: TestCase): StudentRow[] {
@@ -85,7 +116,7 @@ export function fakeId(rand: () => number = Math.random): string {
   return s;
 }
 
-/** One case per problem (+ a year-3 and a different-faculty case) with fake people. */
+/** One case per problem (+ a year-3, a different-faculty case and same-id-from-another-faculty's-form cases) with fake people. */
 export function autoCases(faculty: string, rand: () => number = Math.random): Omit<TestCase, "id">[] {
   const name = (i: number) => `${FIRST[i % FIRST.length]} ${LAST[(i * 3) % LAST.length]}`;
   const base = (i: number, extra: Partial<TestCase>): Omit<TestCase, "id"> => ({
@@ -111,5 +142,10 @@ export function autoCases(faculty: string, rand: () => number = Math.random): Om
     base(5, { problem: "dup_person", second_name: "อีกคน ใช้รหัสซ้ำ", second_size: "XL" }),
     base(6, { year: 3 }), // → not a freshman
     base(7, { full_name: "ชื่ออย่างเดียว" }), // name without surname
+    // same id, 2nd form filled in ANOTHER faculty's form with another size (the real 6904… case, 3 Dec):
+    base(8, { problem: "dup_person", size: "M", second_name: "ต่างคณะ กรอกรหัสผิด", second_size: "L", second_faculty: otherFaculty(faculty) }),
+    base(9, { problem: "dup_size", size: "M", second_size: "XL", second_faculty: otherFaculty(faculty) }),
+    // same person, 2 forms in the SAME faculty, same size ("รหัสซ้ำ ชื่อเดียวกัน คณะเดียวกัน ไซส์เดียวกัน")
+    base(10, { problem: "dup_same", second_faculty: faculty }),
   ];
 }

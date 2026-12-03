@@ -69,7 +69,7 @@ describe("summary (สรุปผล)", () => {
     const { summaryText } = await import("./stats");
     const t = summaryText(raw, ["วทอ", "ครุ"], ["M", "L"], "02/12 18:00", "2026-12-02");
     expect(t).toContain("ทั้งหมด 10 คน · แจกแล้ว 3 (30%) · ยังไม่รับ 7");
-    expect(t).toContain("แจกวันนี้ 3 ตัว");
+    expect(t).toContain("แจกวันนี้ 3 ตัว · แจกไม่สำเร็จ 1 คน");
     expect(t).toContain("- วทอ: 3/5 (60%) · เหลือ 2");
     expect(t).toContain("รหัสซ้ำ: แก้แล้ว 1/2");
   });

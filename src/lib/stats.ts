@@ -12,6 +12,7 @@ export interface RawStats {
   rows: StatsRow[];
   given_by_size: { faculty: string; size: string; n: number }[];
   hourly: { hour: string; n: number }[];
+  /** "แจกไม่สำเร็จ" — same count as the ปัญหาที่พบ box (set by /api/stats, see lib/problems.ts) */
   pending_scans: number;
   issues: { issue_type: string; n: number; resolved: number }[];
 }
@@ -62,7 +63,7 @@ export function summaryText(raw: RawStats, facultyOrder: string[], sizeOrder: st
   const lines = [
     `สรุปผลแจกเสื้อ Freshly69 · ${when}`,
     `ทั้งหมด ${fmt(s.all.total)} คน · แจกแล้ว ${fmt(s.all.received)} (${pctOf(s.all.received, s.all.total)}%) · ยังไม่รับ ${fmt(s.all.remaining)}`,
-    `แจกวันนี้ ${fmt(today)} ตัว · สแกนแล้วยังไม่ยืนยัน ${fmt(raw.pending_scans)} คน`,
+    `แจกวันนี้ ${fmt(today)} ตัว · แจกไม่สำเร็จ ${fmt(raw.pending_scans)} คน`,
     "",
     "แยกตามคณะ (แจกแล้ว/ทั้งหมด · เหลือ)",
     ...s.byFaculty.map((f) => `- ${f.key}: ${fmt(f.received)}/${fmt(f.total)} (${pctOf(f.received, f.total)}%) · เหลือ ${fmt(f.remaining)}`),

@@ -20,6 +20,8 @@ interface Props {
   note?: string;
   /** false: closing without confirming is not logged as "cancel" (used from the overview list) */
   logCancel?: boolean;
+  /** "manage": opened from จัดการ → รับเสื้อแล้ว in ปัญหาที่พบ — the handout is also logged as a handled case */
+  via?: "manage";
 }
 
 const who = (c: Candidate) => `${c.title ?? ""}${c.fullName}`;
@@ -63,7 +65,7 @@ function Person({ c, studentId, size }: { c: Candidate; studentId: string; size?
 }
 
 /** Bottom sheet shown after a scan/search: the status popup + confirm / edit / done buttons. */
-export default function ResultSheet({ apiBase = "/api", lookup, faculty, onRelookup, onDone, note, logCancel = true }: Props) {
+export default function ResultSheet({ apiBase = "/api", lookup, faculty, onRelookup, onDone, note, logCancel = true, via }: Props) {
   const [rowId, setRowId] = useState<number | null>(null);
   const [size, setSize] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,7 +81,7 @@ export default function ResultSheet({ apiBase = "/api", lookup, faculty, onReloo
     setError("");
     try {
       const res = await api<{ distribution: ActiveDistribution }>(`${apiBase}/distribute`, {
-        body: { studentId: r.studentId, faculty, rowId, size },
+        body: { studentId: r.studentId, faculty, rowId, size, via },
       });
       navigator.vibrate?.([60, 40, 60]);
       setDone(res.distribution);

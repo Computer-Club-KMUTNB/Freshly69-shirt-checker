@@ -110,6 +110,18 @@ export async function writeLog(
   after(() => insertLog(s, action, extra));
 }
 
+/**
+ * Log that is kept for EVERY role and written before the response returns (the page re-reads it right away).
+ * Used for closing / reopening a case in "ปัญหาที่พบ" — the owner wants to see who closed it, admins included.
+ */
+export async function writeLogNow(
+  s: Partial<Session> | null,
+  action: string,
+  extra: { studentId?: string | null; faculty?: string | null; detail?: Record<string, unknown> } = {},
+) {
+  await insertLog(s, action, extra);
+}
+
 async function insertLog(
   s: Partial<Session> | null,
   action: string,

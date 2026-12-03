@@ -10,13 +10,18 @@ import BottomSheet from "@/components/BottomSheet";
 import { FACULTIES, FACULTY_KEYS, SIZES } from "@/lib/constants";
 import { api } from "@/lib/client";
 import { useCached } from "@/lib/useCached";
-import { PROBLEMS, fakeId, type TestCase, type TestProblem } from "@/lib/testcases";
+import { dupKeyword } from "@/lib/problemtext";
+import { KEYWORD_PRESETS, PROBLEMS, applyPreset, caseToRows, fakeId, type TestCase, type TestProblem } from "@/lib/testcases";
 
 const Scanner = dynamic(() => import("@/components/Scanner"), { ssr: false });
 
 type Row = TestCase & { given: { size: string; faculty: string; created_at: string } | null };
 const short = (k: string) => (k === "เทคโนโลยีสารสนเทศ" ? "ไอที" : k);
-const problemLabel = (p: string) => PROBLEMS.find((x) => x.key === p)?.label ?? p;
+/** Chip text: duplicate cases use the same keyword as the "ปัญหาที่พบ" box (e.g. "รหัสซ้ำ ชื่อเดียวกัน คนละคณะ คนละไซส์"). */
+const problemLabel = (c: TestCase) =>
+  c.problem === "dup_same" || c.problem === "dup_size" || c.problem === "dup_person"
+    ? dupKeyword(c.problem, caseToRows(c).map((r) => ({ formFaculty: r.form_faculty, size: r.size })))
+    : PROBLEMS.find((x) => x.key === c.problem)?.label ?? c.problem;
 
 /** What the scan popup should show for this case at its own faculty desk. */
 function expected(c: TestCase): string {
@@ -84,7 +89,7 @@ function Cases({ onScan }: { onScan: () => void }) {
     <div className="flex flex-col gap-3">
       <section className="card flex flex-col gap-3">
         <div className="flex items-center gap-2 font-bold"><Sparkles size={18} className="text-brand-500" /> สร้างข้อมูลทดสอบอัตโนมัติ</div>
-        <p className="text-sm text-muted">สร้างคนปลอม 8 คน ครบทุกปัญหา (รหัสขึ้นต้น 6999 ไม่ซ้ำคนจริง) ให้อยู่คณะที่เลือก — กดซ้ำ = สร้างชุดใหม่แทนชุดเดิม</p>
+        <p className="text-sm text-muted">สร้างคนปลอม 11 คน ครบทุกปัญหา (รหัสขึ้นต้น 6999 ไม่ซ้ำคนจริง) ให้อยู่คณะที่เลือก — กดซ้ำ = สร้างชุดใหม่แทนชุดเดิม</p>
         <div className="flex gap-2">
           <select className="input-sm" value={genFaculty} onChange={(e) => setGenFaculty(e.target.value)}>
             {FACULTIES.map((f) => <option key={f.key} value={f.key}>{short(f.key)} — {f.label}</option>)}
@@ -133,7 +138,7 @@ function Cases({ onScan }: { onScan: () => void }) {
           <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
             <span className="rounded-full bg-brand-50 px-2 py-0.5 text-brand-700">{short(r.faculty)}</span>
             <span className={`rounded-full px-2 py-0.5 ${r.year === 1 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>ปี {r.year}</span>
-            <span className={`rounded-full px-2 py-0.5 ${r.problem === "none" ? "bg-gray-100 text-gray-700" : "bg-amber-50 text-amber-800"}`}>{problemLabel(r.problem)}</span>
+            <span className={`rounded-full px-2 py-0.5 ${r.problem === "none" ? "bg-gray-100 text-gray-700" : "bg-amber-50 text-amber-800"}`}>{problemLabel(r)}</span>
             {r.given && <span className="rounded-full bg-ink px-2 py-0.5 text-white">แจกแล้ว {r.given.size}</span>}
             {r.auto && <span className="rounded-full border border-line px-2 py-0.5 text-muted">อัตโนมัติ</span>}
           </div>
@@ -160,8 +165,20 @@ function Editor({ initial, onClose, onSaved }: { initial: Partial<TestCase>; onC
   const [scan, setScan] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof TestCase, v: unknown) => setF((o) => ({ ...o, [k]: v }));
+  // changing the person's faculty / size also moves a 2nd form that was "the same" as it, so the keyword stays
+  const set = (k: keyof TestCase, v: unknown) =>
+    setF((o) => {
+      const n = { ...o, [k]: v };
+      if (k === "faculty" && o.second_faculty && o.second_faculty === o.faculty) n.second_faculty = v as string;
+      if (k === "size" && o.second_size && o.second_size === o.size) n.second_size = v as string;
+      return n;
+    });
   const p = (f.problem ?? "none") as TestProblem;
+  // which keyword the case is right now (picked preset, or what the 2nd-form fields add up to)
+  const current =
+    p === "dup_same" || p === "dup_size" || p === "dup_person"
+      ? problemLabel({ id: 1, student_id: "", title: null, full_name: "", faculty: "วิศวะ", size: "M", year: 1, second_name: null, second_size: null, second_faculty: null, ...f } as TestCase)
+      : KEYWORD_PRESETS.find((x) => x.problem === p)?.label;
 
   async function submit() {
     setBusy(true);
@@ -246,12 +263,12 @@ function Editor({ initial, onClose, onSaved }: { initial: Partial<TestCase>; onC
         <div>
           <Label>ปัญหา</Label>
           <div className="flex flex-col gap-2">
-            {PROBLEMS.map((x) => (
+            {KEYWORD_PRESETS.map((x) => (
               <button
                 type="button"
                 key={x.key}
-                onClick={() => set("problem", x.key)}
-                className={`rounded-2xl border px-3.5 py-2.5 text-left transition ${p === x.key ? "border-brand-400 bg-brand-50 ring-2 ring-brand-100" : "border-line bg-white"}`}
+                onClick={() => setF((o) => ({ ...o, ...applyPreset(x.key, o) }))}
+                className={`rounded-2xl border px-3.5 py-2.5 text-left transition ${current === x.label ? "border-brand-400 bg-brand-50 ring-2 ring-brand-100" : "border-line bg-white"}`}
               >
                 <div className="text-sm font-bold">{x.label}</div>
                 <div className="text-xs text-muted">{x.hint}</div>
@@ -260,9 +277,13 @@ function Editor({ initial, onClose, onSaved }: { initial: Partial<TestCase>; onC
           </div>
         </div>
 
-        {(p === "dup_same" || p === "dup_person") && (
+        <p className="-mt-2 rounded-xl bg-gray-50 px-3 py-2 text-xs text-muted">
+          ทดสอบปัญหาอื่น: <b>มาผิดคณะ</b> = ไปสแกนที่คณะอื่นจากที่ตั้งไว้ · <b>ไม่มีรหัสในระบบ</b> = พิมพ์รหัสที่ไม่มีในรายการ · <b>ไม่ใช่ปี 1</b> = เลือกปีด้านบน
+        </p>
+
+        {(p === "dup_same" || p === "dup_size" || p === "dup_person") && (
           <div>
-            <Label>{p === "dup_same" ? "ฟอร์มที่ 2 กรอกในคณะ" : "คนที่ 2 กรอกในฟอร์มคณะ"}</Label>
+            <Label>{p === "dup_person" ? "คนที่ 2 กรอกในฟอร์มคณะ" : "ฟอร์มที่ 2 กรอกในคณะ"}</Label>
             <select className="input-sm" value={f.second_faculty ?? ""} onChange={(e) => set("second_faculty", e.target.value)}>
               <option value="">{p === "dup_same" ? "(อัตโนมัติ: คณะอื่น)" : "(คณะเดียวกัน)"}</option>
               {FACULTIES.map((x) => <option key={x.key} value={x.key}>{short(x.key)}</option>)}
